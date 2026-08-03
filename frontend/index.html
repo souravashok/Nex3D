@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nex3D — Image → Mesh</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main class="wrap">
+
+  <nav class="topbar">
+    <div class="logo"><span class="dot"></span>Nex3D</div>
+  </nav>
+
+  <header class="hero">
+    <h1 class="headline">Turn flat images<br>into <em>solid form</em>.</h1>
+    <p class="hero-sub">Drop a photo and Nex3D reconstructs it as a rotatable, exportable 3D model — depth, geometry, and surface detail inferred in under a minute.</p>
+  </header>
+
+  <section class="process">
+    <div class="step">
+      <div class="n">01</div>
+      <div class="label">Capture</div>
+      <p>Upload a product shot, sketch, or reference photo. One angle is enough to start from.</p>
+    </div>
+    <div class="step">
+      <div class="n">02</div>
+      <div class="label">Synthesize</div>
+      <p>The model estimates depth and volume, then builds a textured mesh from the result.</p>
+    </div>
+    <div class="step">
+      <div class="n">03</div>
+      <div class="label">Export</div>
+      <p>Inspect it from every angle, then download a ready-to-use glTF or USDZ file.</p>
+    </div>
+  </section>
+
+  <section class="workspace">
+
+    <!-- UPLOAD PANEL -->
+    <div class="panel upload-panel" id="upload-panel">
+      <span class="corner c-tl"></span><span class="corner c-tr"></span>
+      <span class="corner c-bl"></span><span class="corner c-br"></span>
+      <span class="panel-label">01 / input</span>
+
+      <div id="drop-zone">
+        <div class="drop-zone-inner">
+          <div class="upload-icon">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+          </div>
+          <h3>Drop an image</h3>
+          <p class="subtitle">PNG or JPG, up to 20MB</p>
+          <input type="file" id="file-input" accept="image/png, image/jpeg" hidden>
+          <button class="btn-primary" id="select-btn" type="button">Choose file</button>
+        </div>
+      </div>
+
+      <div id="loading" class="hidden">
+        <div class="scan-track"></div>
+        <div class="status-text" id="status-text">Reconstructing geometry…</div>
+        <div class="status-sub" id="status-sub">estimating depth</div>
+      </div>
+    </div>
+
+    <!-- VIEWER PANEL -->
+    <div class="panel viewer-panel" id="viewer-panel" style="position: relative;">
+      <span class="corner c-tl"></span><span class="corner c-tr"></span>
+      <span class="corner c-bl"></span><span class="corner c-br"></span>
+      <span class="panel-label">02 / output</span>
+
+      <div class="floor-grid"></div>
+
+      <model-viewer
+        id="model-viewer"
+        src=""
+        alt="Generated 3D model"
+        auto-rotate
+        auto-rotate-delay="0"
+        rotation-per-second="28deg"
+        camera-controls
+        shadow-intensity="2.0"
+        exposure="0.6"
+        environment-image="neutral">
+      </model-viewer>
+
+      <div class="placeholder-text" id="viewer-placeholder">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+        <h4>Nothing rendered yet</h4>
+        <p>your model appears here once processing finishes</p>
+      </div>
+
+      <div class="hud">
+        <div class="coords" id="coords">
+          <span class="x">X <b>0°</b></span>
+          <span class="y">Y <b>0°</b></span>
+          <span class="z">Z <b>0°</b></span>
+        </div>
+        <div class="axis-gizmo">
+          <span class="x"><i>X</i></span>
+          <span class="y"><i>Y</i></span>
+          <span class="z"><i>Z</i></span>
+        </div>
+      </div>
+
+      <!-- DOWNLOAD BUTTON (Hidden by default) -->
+      <button id="download-btn" class="btn-primary hidden" style="position: absolute; bottom: 20px; right: 20px; z-index: 50; padding: 8px 16px; font-size: 13px; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.3);">
+        Download .GLB
+      </button>
+
+    </div>
+
+  </section>
+
+  <footer class="specs">
+    <div>input <b>.png .jpg</b></div>
+    <div>output <b>.glb .usdz</b></div>
+  </footer>
+
+</main>
+
+<script>
+(function(){
+  const dropZone       = document.getElementById('drop-zone');
+  const dropInner      = document.querySelector('.drop-zone-inner');
+  const fileInput      = document.getElementById('file-input');
+  const selectBtn      = document.getElementById('select-btn');
+  const loading        = document.getElementById('loading');
+  const statusText     = document.getElementById('status-text');
+  const statusSub      = document.getElementById('status-sub');
+  const modelViewer    = document.getElementById('model-viewer');
+  const viewerPlaceholder = document.getElementById('viewer-placeholder');
+  const coords         = document.getElementById('coords');
+  const downloadBtn    = document.getElementById('download-btn');
+  
+  let currentModelUrl = '';
+
+  const statusSteps = [
+    'estimating depth',
+    'building mesh',
+    'wrapping texture',
+    'finalizing model'
+  ];
+
+  selectBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    fileInput.click();
+  });
+  dropZone.addEventListener('click', () => fileInput.click());
+
+  ['dragenter','dragover'].forEach(evt=>{
+    dropZone.addEventListener(evt, (e)=>{
+      e.preventDefault();
+      dropInner.classList.add('drag');
+    });
+  });
+  ['dragleave','drop'].forEach(evt=>{
+    dropZone.addEventListener(evt, (e)=>{
+      e.preventDefault();
+      dropInner.classList.remove('drag');
+    });
+  });
+  dropZone.addEventListener('drop', (e)=>{
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+  fileInput.addEventListener('change', (e)=>{
+    const file = e.target.files[0];
+    if (file) handleFile(file);
+  });
+
+  // Download functionality
+  downloadBtn.addEventListener('click', () => {
+    if (!currentModelUrl) return;
+    const a = document.createElement('a');
+    a.href = currentModelUrl;
+    a.download = 'nex3d_generated_model.glb';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  });
+
+  async function handleFile(file){
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      showPreview(ev.target.result);
+    };
+    reader.readAsDataURL(file);
+
+    const interval = runLoadingSequence();
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+        const response = await fetch('http://localhost:8000/api/generate-3d', {
+            method: 'POST',
+            body: formData
+        });
+
+        const data = await response.json();
+
+        clearInterval(interval);
+
+        if (data.status === 'success' && data.model_url) {
+            revealModel(data.model_url);
+        } else {
+            alert('Failed to generate 3D model.');
+            resetUI();
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        clearInterval(interval);
+        alert('Server error. Make sure the FastAPI backend is running.');
+        resetUI();
+    }
+  }
+
+  function showPreview(src){
+    dropInner.innerHTML = `<img class="preview-thumb" src="${src}" alt="Uploaded image preview">
+      <p class="subtitle" style="margin-bottom:0;">image received</p>`;
+  }
+
+  function runLoadingSequence(){
+    dropZone.classList.add('hidden');
+    loading.classList.remove('hidden');
+    downloadBtn.classList.add('hidden'); // Hide button if restarting
+
+    let i = 0;
+    statusSub.textContent = statusSteps[0];
+    
+    const interval = setInterval(()=>{
+      i = (i+1) % statusSteps.length;
+      statusSub.textContent = statusSteps[i];
+    }, 1500); 
+    
+    return interval;
+  }
+
+  function revealModel(modelUrl){
+    currentModelUrl = modelUrl;
+    viewerPlaceholder.classList.add('hidden');
+    modelViewer.src = modelUrl; 
+    modelViewer.classList.add('visible');
+    
+    startCoordinateTicker();
+
+    loading.classList.add('hidden');
+    dropZone.classList.remove('hidden');
+    downloadBtn.classList.remove('hidden'); // Show download button
+    
+    statusText.textContent = 'Model ready';
+    dropInner.innerHTML = `<p class="subtitle" style="margin-bottom:0;">reconstruction complete — rotate the viewport to inspect</p>`;
+  }
+
+  function resetUI() {
+    loading.classList.add('hidden');
+    dropZone.classList.remove('hidden');
+    downloadBtn.classList.add('hidden');
+    fileInput.value = ''; 
+    currentModelUrl = '';
+  }
+
+  function startCoordinateTicker(){
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+    let t = 0;
+    setInterval(()=>{
+      t += 28/20; 
+      const y = Math.round(t % 360);
+      const x = Math.round(6 * Math.sin(t/40));
+      coords.innerHTML = `
+        <span class="x">X <b>${x}°</b></span>
+        <span class="y">Y <b>${y}°</b></span>
+        <span class="z">Z <b>0°</b></span>`;
+    }, 250);
+  }
+})();
+</script>
+</body>
+</html>
